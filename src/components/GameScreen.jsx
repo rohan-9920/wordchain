@@ -6,8 +6,8 @@ import { ChatPanel } from './ChatPanel';
 import {
   announceTurn,
   cancelAnnouncement,
-  isVoiceMuted,
-  setVoiceMuted,
+  getVoicePrefs,
+  setVoicePrefs,
 } from '../utils/announcer';
 
 export const GameScreen = () => {
@@ -22,7 +22,8 @@ export const GameScreen = () => {
     isEndingGame,
   } = useSocket();
   const [word, setWord] = useState('');
-  const [muted, setMuted] = useState(() => isVoiceMuted());
+  const [voicePrefs, setVoicePrefsState] = useState(() => getVoicePrefs());
+  const [showVoiceMenu, setShowVoiceMenu] = useState(false);
   const prevTurnRef = useRef({ turnId: null, letter: null });
 
   const currentTurnPlayer = gameState.players.find((p) => p.id === gameState.currentTurnPlayerId);
@@ -30,6 +31,7 @@ export const GameScreen = () => {
   const me = gameState.players.find((p) => p.id === socket?.id);
   const myPassStatus = Boolean(gameState.passStatuses?.[socket?.id]);
   const voteMeta = gameState.passVoteMeta || { votes: 0, needed: 0 };
+  const allVoiceMuted = !voicePrefs.myTurn && !voicePrefs.othersTurn;
 
   useEffect(() => {
     if (gameState.status !== 'PLAYING') {
@@ -47,25 +49,25 @@ export const GameScreen = () => {
 
     if (!changed) return;
 
-    const targetName = turnId === socket?.id ? 'Your' : currentTurnPlayer?.name;
-    announceTurn(targetName, letter, turnId === socket?.id);
+    const targetIsMe = turnId === socket?.id;
+    announceTurn(currentTurnPlayer?.name, letter, targetIsMe, voicePrefs);
   }, [
     gameState.currentTurnPlayerId,
     gameState.currentLetter,
     gameState.status,
     currentTurnPlayer?.name,
     socket?.id,
+    voicePrefs,
   ]);
 
   useEffect(() => {
     return () => cancelAnnouncement();
   }, []);
 
-  const toggleMute = () => {
-    const next = !muted;
-    setMuted(next);
-    setVoiceMuted(next);
-    if (next) {
+  const updateVoicePref = (key) => {
+    const next = setVoicePrefs({ [key]: !voicePrefs[key] });
+    setVoicePrefsState(next);
+    if (!next.myTurn && !next.othersTurn) {
       cancelAnnouncement();
     }
   };
@@ -98,20 +100,60 @@ export const GameScreen = () => {
               </h2>
             </div>
 
-            <div className="flex items-center gap-3">
-              {/* Voice Announcer Toggle */}
+            <div className="flex items-center gap-3 relative">
+              {/* Voice Announcer Options */}
               <button
                 type="button"
-                onClick={toggleMute}
+                onClick={() => setShowVoiceMenu((prev) => !prev)}
                 className={`p-2.5 rounded-xl border transition ${
-                  muted
+                  allVoiceMuted
                     ? 'bg-slate-900/80 border-slate-800 text-slate-500 hover:text-slate-300'
                     : 'bg-purple-600/20 border-purple-500/40 text-purple-300 hover:bg-purple-600/30'
                 }`}
-                title={muted ? 'Unmute Turn Announcer' : 'Mute Turn Announcer'}
+                title="Turn Announcer Settings"
               >
-                {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                {allVoiceMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
               </button>
+
+              {showVoiceMenu && (
+                <div className="absolute right-0 top-14 z-30 w-56 p-3 rounded-2xl bg-slate-950/95 border border-slate-800 shadow-xl space-y-2 text-left">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">
+                    Voice Announcer
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => updateVoicePref('myTurn')}
+                    className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs text-white transition"
+                  >
+                    <span>My Turn</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                        voicePrefs.myTurn
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : 'bg-slate-800 text-slate-500'
+                      }`}
+                    >
+                      {voicePrefs.myTurn ? 'ON' : 'OFF'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateVoicePref('othersTurn')}
+                    className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs text-white transition"
+                  >
+                    <span>Whose Turn</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                        voicePrefs.othersTurn
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : 'bg-slate-800 text-slate-500'
+                      }`}
+                    >
+                      {voicePrefs.othersTurn ? 'ON' : 'OFF'}
+                    </span>
+                  </button>
+                </div>
+              )}
 
               <div className="flex items-center gap-4 bg-slate-900/80 px-5 py-3 rounded-2xl border border-slate-800">
                 <div className="text-right">
