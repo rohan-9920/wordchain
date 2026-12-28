@@ -16,11 +16,17 @@ export function setVoiceMuted(muted) {
   }
 }
 
+export function cancelAnnouncement() {
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+}
+
 export function announceTurn(playerName, letter, isYourTurn = false) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   if (isVoiceMuted() || !playerName) return;
 
-  window.speechSynthesis.cancel(); // Avoid queuing overlapping announcements
+  window.speechSynthesis.cancel();
 
   const text = isYourTurn
     ? `Your turn. Letter ${letter}.`
