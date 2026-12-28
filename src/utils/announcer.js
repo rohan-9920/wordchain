@@ -1,19 +1,33 @@
-const MUTE_STORAGE_KEY = 'chainword_voice_muted_v1';
+const VOICE_PREFS_KEY = 'chainword_voice_prefs_v1';
 
-export function isVoiceMuted() {
+const DEFAULT_PREFS = {
+  myTurn: true,
+  othersTurn: true,
+};
+
+export function getVoicePrefs() {
   try {
-    return localStorage.getItem(MUTE_STORAGE_KEY) === 'true';
+    const raw = localStorage.getItem(VOICE_PREFS_KEY);
+    if (!raw) return { ...DEFAULT_PREFS };
+    const parsed = JSON.parse(raw);
+    return {
+      myTurn: typeof parsed.myTurn === 'boolean' ? parsed.myTurn : DEFAULT_PREFS.myTurn,
+      othersTurn:
+        typeof parsed.othersTurn === 'boolean' ? parsed.othersTurn : DEFAULT_PREFS.othersTurn,
+    };
   } catch {
-    return false;
+    return { ...DEFAULT_PREFS };
   }
 }
 
-export function setVoiceMuted(muted) {
+export function setVoicePrefs(nextPrefs) {
+  const merged = { ...getVoicePrefs(), ...nextPrefs };
   try {
-    localStorage.setItem(MUTE_STORAGE_KEY, String(Boolean(muted)));
+    localStorage.setItem(VOICE_PREFS_KEY, JSON.stringify(merged));
   } catch {
     // Ignore storage errors
   }
+  return merged;
 }
 
 export function cancelAnnouncement() {
@@ -22,9 +36,10 @@ export function cancelAnnouncement() {
   }
 }
 
-export function announceTurn(playerName, letter, isYourTurn = false) {
+export function announceTurn(playerName, letter, isYourTurn = false, prefs = getVoicePrefs()) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  if (isVoiceMuted() || !playerName) return;
+  if (isYourTurn && !prefs.myTurn) return;
+  if (!isYourTurn && (!prefs.othersTurn || !playerName)) return;
 
   window.speechSynthesis.cancel();
 
