@@ -1,8 +1,14 @@
-import React, { useState } from 'react';
-import { Send, SkipForward, Clock, AlertCircle, StopCircle } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Send, SkipForward, Clock, AlertCircle, StopCircle, Volume2, VolumeX } from 'lucide-react';
 import { useSocket } from '../context/SocketContext';
 import { Scoreboard } from './Scoreboard';
 import { ChatPanel } from './ChatPanel';
+import {
+  announceTurn,
+  cancelAnnouncement,
+  isVoiceMuted,
+  setVoiceMuted,
+} from '../utils/announcer';
 
 export const GameScreen = () => {
   const {
@@ -16,12 +22,53 @@ export const GameScreen = () => {
     isEndingGame,
   } = useSocket();
   const [word, setWord] = useState('');
+  const [muted, setMuted] = useState(() => isVoiceMuted());
+  const prevTurnRef = useRef({ turnId: null, letter: null });
 
   const currentTurnPlayer = gameState.players.find((p) => p.id === gameState.currentTurnPlayerId);
   const isMyTurn = gameState.currentTurnPlayerId === socket?.id;
   const me = gameState.players.find((p) => p.id === socket?.id);
   const myPassStatus = Boolean(gameState.passStatuses?.[socket?.id]);
   const voteMeta = gameState.passVoteMeta || { votes: 0, needed: 0 };
+
+  useEffect(() => {
+    if (gameState.status !== 'PLAYING') {
+      cancelAnnouncement();
+      return;
+    }
+
+    const turnId = gameState.currentTurnPlayerId;
+    const letter = gameState.currentLetter;
+    if (!turnId || !letter) return;
+
+    const changed =
+      prevTurnRef.current.turnId !== turnId || prevTurnRef.current.letter !== letter;
+    prevTurnRef.current = { turnId, letter };
+
+    if (!changed) return;
+
+    const targetName = turnId === socket?.id ? 'Your' : currentTurnPlayer?.name;
+    announceTurn(targetName, letter, turnId === socket?.id);
+  }, [
+    gameState.currentTurnPlayerId,
+    gameState.currentLetter,
+    gameState.status,
+    currentTurnPlayer?.name,
+    socket?.id,
+  ]);
+
+  useEffect(() => {
+    return () => cancelAnnouncement();
+  }, []);
+
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    setVoiceMuted(next);
+    if (next) {
+      cancelAnnouncement();
+    }
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -51,13 +98,29 @@ export const GameScreen = () => {
               </h2>
             </div>
 
-            <div className="flex items-center gap-4 bg-slate-900/80 px-5 py-3 rounded-2xl border border-slate-800">
-              <div className="text-right">
-                <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Must Start With</p>
-                <p className="text-xs text-slate-400">Previous Letter</p>
-              </div>
-              <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-2xl font-black text-white shadow-lg animate-pulse-glow">
-                {gameState.currentLetter}
+            <div className="flex items-center gap-3">
+              {/* Voice Announcer Toggle */}
+              <button
+                type="button"
+                onClick={toggleMute}
+                className={`p-2.5 rounded-xl border transition ${
+                  muted
+                    ? 'bg-slate-900/80 border-slate-800 text-slate-500 hover:text-slate-300'
+                    : 'bg-purple-600/20 border-purple-500/40 text-purple-300 hover:bg-purple-600/30'
+                }`}
+                title={muted ? 'Unmute Turn Announcer' : 'Mute Turn Announcer'}
+              >
+                {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+              </button>
+
+              <div className="flex items-center gap-4 bg-slate-900/80 px-5 py-3 rounded-2xl border border-slate-800">
+                <div className="text-right">
+                  <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Must Start With</p>
+                  <p className="text-xs text-slate-400">Previous Letter</p>
+                </div>
+                <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-2xl font-black text-white shadow-lg animate-pulse-glow">
+                  {gameState.currentLetter}
+                </div>
               </div>
             </div>
           </div>
